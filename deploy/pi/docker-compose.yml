@@ -23,3 +23,11 @@ services:
 
 volumes:
   claude-home:
+
+# Fester Bridge-Name, damit die Firewall auf dem Pi (PAI-Repo:
+# scripts/install-aistory-isolation.sh) den Container erkennt: er darf ins
+# Internet, aber nichts im Heimnetz, im Tailnet oder auf dem Host erreichen.
+networks:
+  default:
+    driver_opts:
+      com.docker.network.bridge.name: br-aistory
