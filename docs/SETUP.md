@@ -173,7 +173,7 @@ token like a password; to turn Funnel off, run `sudo tailscale funnel --https=10
 
 | What | Where |
 |---|---|
-| Themes, steps, kids' names | `backend/app/wizard.json` (`"names": [...]` shows up as hero buttons) |
+| Themes, steps, kids' names | `backend/app/wizard.json` (`"names": [...]` shows up as side-character buttons; `variants`, `ideas`, `avoid` and `spice` keep stories from repeating) |
 | Story style and safety rules | `SYSTEM_PROMPT` in `backend/app/llm.py` |
 | Model, speed | `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT` (`low` is faster) in the server `.env` |
 | Fonts, sizes, margins | `backend/app/render.py` |

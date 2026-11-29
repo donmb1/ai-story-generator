@@ -141,12 +141,15 @@ def header(breadcrumb: str, title: str) -> list[Widget]:
     return out
 
 
-def grid(items: list[tuple[str, str]], top: int = 290, cols: int = 2, row_h: int = 132, gap: int = 26) -> list[Widget]:
+def grid(items: list[tuple[str, str] | tuple[str, str, bool]], top: int = 290, cols: int = 2, row_h: int = 132,
+         gap: int = 26) -> list[Widget]:
+    """items: (label, action) oder (label, action, primary) – primary = gefüllt (z. B. ausgewählt)."""
     col_w = (W - 2 * MARGIN - gap * (cols - 1)) // cols
     out = []
-    for i, (label, action) in enumerate(items):
+    for i, (label, action, *rest) in enumerate(items):
         r, c = divmod(i, cols)
-        out.append(Widget("button", MARGIN + c * (col_w + gap), top + r * (row_h + gap), col_w, row_h, label, action, size=40))
+        out.append(Widget("button", MARGIN + c * (col_w + gap), top + r * (row_h + gap), col_w, row_h, label, action,
+                          primary=bool(rest and rest[0]), size=40))
     return out
 
 

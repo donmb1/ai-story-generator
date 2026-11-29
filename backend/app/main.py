@@ -52,6 +52,11 @@ def png(data: bytes) -> Response:
     return Response(data, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
+def story_prompt(sel: list[list[str]]) -> str:
+    """Auswahl + Zufalls-Zutaten + zuletzt erzählte Titel (gegen Wiederholungen)."""
+    return screens.wizard.build_prompt(sel, random.Random(), [d["title"] for d in store.recent()])
+
+
 def generate_story(dev: str, prompt: str, kids: bool, words: int, sel: list[list[str]]) -> dict:
     if not stories_limit.allow(dev):
         raise llm.StoryError("Genug Geschichten für diese Stunde. Später wieder!")
@@ -60,8 +65,6 @@ def generate_story(dev: str, prompt: str, kids: bool, words: int, sel: list[list
             raise llm.StoryError("Es wird schon eine Geschichte geschrieben.")
         generating.add(dev)
     try:
-        # kleine Zufalls-Note, damit „Nochmal“ mit gleicher Auswahl eine neue Variante liefert
-        prompt += f"\nVariante {random.randint(1, 9999)}: überrasche mit einer eigenen Idee."
         log.info("generate: device=%s provider=%s kids=%s words=%s", dev, settings.provider, kids, words)
         result = llm.generate(prompt, kids=kids, words=words)
         return store.save(result.title, result.story, result.model, sel, kids)
@@ -112,7 +115,7 @@ def story(req: StoryRequest, dev: str = Depends(device)):
             sel = wz.from_dict(req.selections)
         except ValueError as e:
             raise HTTPException(422, str(e))
-        prompt, kids, words = wz.build_prompt(sel), wz.is_kids(sel), wz.target_words(sel)
+        prompt, kids, words = story_prompt(sel), wz.is_kids(sel), wz.target_words(sel)
     elif req.prompt:
         sel = []
         words = {"short": 600, "medium": 1200, "long": 2200}[req.length]
@@ -157,7 +160,7 @@ def k_generate(s: str = Query("", max_length=2000), dev: str = Depends(device)):
     if not sel or not wz.complete(sel):
         return text(f"ui {screens.encode(screens.home())}")
     try:
-        doc = generate_story(dev, wz.build_prompt(sel), wz.is_kids(sel), wz.target_words(sel), sel)
+        doc = generate_story(dev, story_prompt(sel), wz.is_kids(sel), wz.target_words(sel), sel)
     except llm.StoryError as e:
         return text(f"ui {screens.encode({'v': 'error', 'sel': sel, 'm': str(e)})}")
     except Exception:
