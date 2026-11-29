@@ -14,6 +14,7 @@ TMP=${AISTORY_TMP:-/tmp/aistory}
 LOG="$TMP/aistory.log"
 CACHE_DIR=$(dirname "$STORY_DIR")
 REFRESH_COUNT=0
+GUARD_LEFT=${GUARD_REPAINTS:-4}
 
 mkdir -p "$TMP" "$STORY_DIR"
 : > "$LOG"
@@ -100,6 +101,23 @@ wait_tap() {
     return 0
 }
 
+await_tap() {
+    # $1 = gerade angezeigtes PNG. Wie wait_tap, aber in den ersten Sekunden nach dem
+    # Start wird das Bild mehrfach neu gezeichnet: Die Kindle-Oberfläche malt nach dem
+    # Ende des Scriptlets noch einmal ihre Bibliothek über unseren Bildschirm.
+    while [ "$GUARD_LEFT" -gt 0 ]; do
+        wait_tap "${GUARD_STEP_S:-2}" && return 0
+        [ "$TX" = timeout ] || return 1
+        GUARD_LEFT=$((GUARD_LEFT - 1))
+        if [ "$GUARD_LEFT" -eq 0 ]; then
+            $EIPS -f -g "$1" >/dev/null 2>&1    # zum Schluss voll, räumt Geisterbilder weg
+        else
+            $EIPS -g "$1" >/dev/null 2>&1
+        fi
+    done
+    wait_tap "$IDLE_EXIT_S"
+}
+
 # ------------------------------------------------------------------ Start/Ende
 
 pick_backend() {
@@ -153,7 +171,7 @@ ui_screen() {
     fetch "/k/screen.png?s=$STATE" "$TMP/screen.png" 30 || { CMD=offline; return; }
     show "$TMP/screen.png"
     while :; do
-        wait_tap "$IDLE_EXIT_S" || { CMD=exit; return; }
+        await_tap "$TMP/screen.png" || { CMD=exit; return; }
         request "/k/tap?s=$STATE&x=$TX&y=$TY" 30 || return
         [ "$CMD" = none ] || return
     done
@@ -197,7 +215,7 @@ reader() {
         show "$dir/$page.png"
         echo "$page" > "$TMP/last_page"
 
-        wait_tap "$IDLE_EXIT_S" || { CMD=exit; return; }
+        await_tap "$dir/$page.png" || { CMD=exit; return; }
         if [ "$TY" -lt $((SCREEN_H * 12 / 100)) ]; then
             request "/k/menu?id=$id&pg=$page" 15
             return

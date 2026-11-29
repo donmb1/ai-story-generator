@@ -21,6 +21,12 @@ IDLE_EXIT_S=1800
 # Voller Refresh (gegen Ghosting) alle N Seiten/Bildschirme
 FULL_REFRESH_EVERY=6
 
+# Nach dem Start wird der Bildschirm so oft im Abstand von GUARD_STEP_S Sekunden neu
+# gezeichnet, weil die Kindle-Oberfläche anfangs noch einmal ihre Bibliothek darübermalt.
+# 0 = aus. Taucht die Bibliothek trotzdem auf: Werte erhöhen.
+GUARD_REPAINTS=4
+GUARD_STEP_S=2
+
 # 1 = WLAN beim Start einschalten, falls aus (Flugmodus bleibt sonst unberührt)
 WIFI_ON=1
 

@@ -21,7 +21,7 @@ from . import render, store
 from .render import MARGIN, W, H, Widget
 from .wizard import Wizard
 
-PER_PAGE = 11  # + "Zufällig" = 12 Kacheln
+PER_PAGE = 12  # Kacheln je Seite
 LIB_PER_PAGE = 6
 
 wizard = Wizard()
@@ -45,6 +45,12 @@ def decode(token: str | None) -> dict[str, Any]:
         sel = state.get("sel", [])
         state["sel"] = wizard.validate(sel) if sel else []
         state["p"] = max(0, int(state.get("p", 0)))
+        if state.get("pick"):
+            # Zwischenstand einer Mehrfachauswahl – muss zum aktuellen Schritt passen
+            step = wizard.next_step(state["sel"])
+            pick = state["pick"]
+            if not (step and step.multi and isinstance(pick, list) and step.picks("+".join(map(str, pick))) is not None):
+                raise ValueError
         return state
     except (ValueError, TypeError, json.JSONDecodeError):
         return {"v": "home"}
@@ -84,13 +90,24 @@ def layout(state: dict[str, Any]) -> list[Widget]:
         step = wizard.next_step(sel)
         if step is None:
             return layout({"v": "summary", "sel": sel})
-        opts = list(step.options)
-        pages = max(1, -(-len(opts) // PER_PAGE))
+        title = step.title
+        if step.multi:
+            # "Weiter" steht auf jeder Seite unten rechts
+            pick = state.get("pick", [])
+            tiles = [(o.label, f"tog:{o.id}", o.id in pick) for o in step.options]
+            per_page = PER_PAGE - 1
+            title = f"{step.title} (bis {step.multi})"
+        else:
+            # "Zufällig" (wählt aus allen Seiten) nur einmal, ganz vorn auf Seite 1
+            tiles = [("Zufällig", "rnd"), *((o.label, f"opt:{o.id}") for o in step.options)]
+            per_page = PER_PAGE
+        pages = max(1, -(-len(tiles) // per_page))
         p = min(p, pages - 1)
-        chunk = opts[p * PER_PAGE:(p + 1) * PER_PAGE]
-        items = [(o.label, f"opt:{o.id}") for o in chunk] + [("Zufällig", "rnd")]
+        items = tiles[p * per_page:(p + 1) * per_page]
+        if step.multi:
+            items.append(("Weiter ›" if pick else "Niemand ›", "done"))
         return [
-            *render.header(_breadcrumb(sel), step.title),
+            *render.header(_breadcrumb(sel), title),
             *render.grid(items),
             *render.footer(
                 ("‹ Zurück", "back"), p, pages,
@@ -209,6 +226,25 @@ def act(state: dict[str, Any], action: str) -> str:
             return _ui({"v": "step", "sel": sel[:-1]})
         return _ui(home())
 
+    if action.startswith("tog:") or action == "done":
+        step = wizard.next_step(sel)
+        if step is None or not step.multi:
+            return "none"
+        pick = list(state.get("pick", []))
+        if action == "done":
+            sel.append([step.id, "+".join(pick)])
+            return _ui({"v": "summary" if wizard.complete(sel) else "step", "sel": sel})
+        opt_id = action[4:]
+        if step.option(opt_id) is None:
+            return "none"
+        if opt_id in pick:
+            pick.remove(opt_id)
+        elif len(pick) < step.multi:
+            pick.append(opt_id)
+        else:
+            return "none"
+        return _ui({**state, "pick": pick})
+
     if action in ("rnd",) or action.startswith("opt:"):
         step = wizard.next_step(sel)
         if step is None:
@@ -233,7 +269,10 @@ def act(state: dict[str, Any], action: str) -> str:
     if action == "again":
         meta = store.meta(state.get("id", ""))
         if meta and meta.get("sel"):
-            return _gen(wizard.validate(meta["sel"]))
+            try:
+                return _gen(wizard.upgrade(meta["sel"]))
+            except ValueError:
+                pass
         return _ui(home())
 
     return "none"
